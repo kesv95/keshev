@@ -38,7 +38,7 @@ export function createStudentView() {
         box.append(heading);
         root.append(box);
         const modes = { demo: '예제 자료', disconnected: '연결 없음', unknown: '확인 불가' };
-        if (resource?.mode !== 'live') line(box, modes[resource?.mode] ?? '확인 불가');
+        if (resource?.mode !== 'connected') line(box, modes[resource?.mode] ?? '확인 불가');
         if (resource?.status === 'loading') line(box, '불러오는 중');
         else if (resource?.status === 'error') line(box, '연결 실패: ' + value(resource.error?.message));
         else if (resource?.status === 'ok') render(box, resource.data);
