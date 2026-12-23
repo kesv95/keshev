@@ -576,7 +576,7 @@ export function createStudentView() {
       const value = (v) => has(v)
         ? String(v).replace(/bearer\s+\S+|\bsk-[A-Za-z0-9_-]{8,}|\beyJ[A-Za-z0-9_.-]{10,}|\bac-on-[A-Za-z0-9_-]{20,}/gi, '[가림]')
         : '확인 불가';
-      const recheck = '제공 화면의 「연동 시스템 결과만 재조회」로 결과를 확인하세요. 같은 조치를 다시 실행하지 마세요.';
+      const recheck = '제공 화면의 「원천 결과만 재조회」로 결과를 확인하세요. 같은 조치를 다시 실행하지 마세요.';
 
       // 받은 결과가 지금 보고 있는 사건·조치의 것인지 먼저 확인합니다.
       const mismatch = Boolean(receipt && ((receipt.eventId && receipt.eventId !== event?.id)
