@@ -323,8 +323,92 @@ export function createStudentView() {
       return root;
     },
     renderVulnerabilities() { return '학생 구현 대기: 정확한 설치 버전·OSV 출처·조회 시각·부분 결과·조회 실패를 구분하세요.'; },
-    renderAiConnection() { return '학생 구현 대기: 모델 응답 점검과 실제 사건 설명을 구분하고 AI 오류·취소·수동 복구를 안내하세요.'; },
-    renderExplanation() { return '학생 구현 대기: 선택한 사건의 근거·규칙·현재 상태와 AI 설명을 연결하세요. 제안은 자동 실행하지 않습니다.'; },
+    renderAiConnection({ status, mode, data, error, checkedAt } = {}) {
+      // 호출마다 새 DOM을 반환하므로 현재 점검 결과만 남고, 이전 성공·오류 안내는 지워집니다.
+      const root = document.createElement('section');
+      const line = (text) => {
+        const p = document.createElement('p');
+        p.textContent = text;
+        root.append(p);
+      };
+      // 토큰·API 키처럼 보이는 문자열은 가립니다.
+      const value = (v) => (typeof v !== 'string' && typeof v !== 'number') || v === ''
+        ? '확인 불가'
+        : String(v).replace(/bearer\s+\S+|\bsk-[A-Za-z0-9_-]{8,}|\beyJ[A-Za-z0-9_.-]{10,}/gi, '[가림]');
+      const causes = [
+        [['ON_AI_PROVISIONING_PENDING', 'ON_AI_TRANSPORT_PENDING', 'ON_AI_AUTHORIZATION_CHANGED', 'AI_REQUEST_UNVERIFIED'],
+          '권한 준비 중·확인 불가: 담당자에게 계정 연결과 앱 권한 확인을 요청하세요. 권한 준비는 운영 측 작업이며 학생의 잘못이 아닙니다.'],
+        [['ON_AI_LOGIN_REQUIRED', 'ON_AI_LOGIN_EXPIRED', 'ON_AI_LOGIN_REJECTED', 'WB_CLCO_AUTH_REQUIRED', 'WB_CLCO_INVALID_TOKEN', 'SUBJECT_SCOPE_UNVERIFIED'],
+          '인증 실패: 계정 연결을 다시 확인하고, 해결되지 않으면 담당자에게 확인하세요.'],
+        [['WB_CLCO_ACCESS_BLOCKED'], '접근 제한: 계정 연결을 다시 확인하고 담당자에게 이용 권한을 확인하세요.'],
+        [['WB_CLCO_COHORT_BUDGET_EXHAUSTED', 'WB_CLCO_LIMIT_REACHED'], '사용량·이용 한도: 담당자에게 확인하세요.'],
+        [['WB_CLCO_SESSION_CLOSED'], '이용 시간 아님: AI 이용 시간을 확인하세요.'],
+        [['WB_CLCO_RATE_LIMITED'], '요청 제한: 잠시 뒤 직접 다시 점검하세요.'],
+        [['TIMEOUT', 'WB_CLCO_TIMEOUT', 'REQUEST_TIMEOUT', 'ENGINE_TIMEOUT', 'ON_AI_LOGIN_TIMEOUT'], '시간 초과: 잠시 뒤 직접 다시 점검하세요.'],
+        [['NETWORK_ERROR', 'WB_CLCO_NETWORK_ERROR', 'WB_CLCO_SERVER_UNAVAILABLE', 'ON_AI_LOGIN_UNAVAILABLE'], '네트워크 오류: 연결을 확인하고 잠시 뒤 직접 다시 점검하세요.'],
+        [['CANCELLED', 'WB_CLCO_CANCELLED', 'REQUEST_CANCELLED'], '취소됨: 이전 결과는 현재 결과가 아닙니다.'],
+        [['ON_AI_MODEL_LIST_EMPTY', 'MODEL_NOT_CONFIGURED'], '사용할 수 있는 모델 없음: 담당자에게 모델 허용 설정 확인을 요청하세요.'],
+      ];
+      const retry = '다시 점검하려면 현재 API 연결 점검 버튼을 직접 누르세요. 자동으로 다시 점검하지 않습니다.';
+
+      if (status === 'idle') {
+        line('AI 연결 점검 전입니다.');
+      } else if (status === 'loading') {
+        line('AI 연결 점검 중입니다.');
+      } else if (status === 'error') {
+        line('AI 연결 점검 실패');
+        line('코드: ' + value(error?.code));
+        line('내용: ' + value(error?.message));
+        line(causes.find(([codes]) => codes.includes(error?.code))?.[1] ?? '원인 확인 불가: 담당자에게 확인하세요.');
+        line(retry);
+      } else if (status === 'ok' && data?.transportChecked === true) {
+        if (mode === 'demo') line('예제 응답(demo) · 실제 연결 결과가 아닙니다.');
+        if (data.audienceAuthorization === 'test') line('시험 연결 점검(test) · 실제 앱 권한 확인이 아닙니다.');
+        else if (data.audienceAuthorization === 'verified') line('앱 권한 확인 후 점검(verified) · 점검 시각 기준입니다.');
+        else line('앱 권한 확인 불가');
+        line('응답 모델 수(modelCount): ' + value(data.modelCount));
+        if (data.modelCount === 0) line('사용할 수 있는 모델 없음: 담당자에게 모델 허용 설정 확인을 요청하세요.');
+        line('점검 시각(checkedAt): ' + value(checkedAt));
+        line('연결만 점검했습니다. 사건 설명은 아직 실행하지 않았습니다.');
+        line(retry);
+      } else {
+        line('AI 연결 상태 확인 불가');
+        line(retry);
+      }
+      return root;
+    },
+    renderExplanation({ event, explanation, checkedAt } = {}) {
+      const root = document.createElement('section');
+      const line = (text) => {
+        const p = document.createElement('p');
+        p.textContent = text;
+        root.append(p);
+      };
+      const value = (v) => (typeof v !== 'string' && typeof v !== 'number') || v === ''
+        ? '확인 불가'
+        : String(v).replace(/bearer\s+\S+|\bsk-[A-Za-z0-9_-]{8,}|\beyJ[A-Za-z0-9_.-]{10,}/gi, '[가림]');
+      const status = explanation?.status;
+      if (status === 'idle') {
+        line('요청한 AI 사건 설명이 없습니다. 보안 기록에서 설명을 직접 요청하세요.');
+      } else if (status === 'loading') {
+        line('AI 사건 설명을 요청하는 중입니다. 사건 ID: ' + value(event?.id));
+      } else if (status === 'error') {
+        line('AI 사건 설명 실패');
+        line('코드: ' + value(explanation.error?.code));
+        line('내용: ' + value(explanation.error?.message));
+        line('기록은 그대로 유지됩니다.');
+      } else if (status === 'ok' && event?.id && typeof explanation.data?.summary === 'string') {
+        root.setAttribute('data-student-explanation-event', event.id);
+        if (explanation.mode === 'demo') line('예제 응답(demo) · 실제 AI 설명이 아닙니다.');
+        line('사건 ID: ' + value(event.id));
+        line('AI 설명: ' + value(explanation.data.summary));
+        line('확인 시각: ' + value(checkedAt));
+        line('AI 설명만 표시합니다. 조치는 실행하지 않았습니다.');
+      } else {
+        line('AI 사건 설명 상태 확인 불가');
+      }
+      return root;
+    },
     renderAction() { return '학생 구현 대기: 현재 사건·조치·실제 대상·사람 확인·ACK와 원천 효과·unknown을 구분하세요.'; },
   };
 }
