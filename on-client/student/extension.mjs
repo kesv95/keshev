@@ -477,6 +477,81 @@ export function createStudentView() {
       line('확인 시각: ' + value(checkedAt));
       return root;
     },
-    renderAction() { return '학생 구현 대기: 현재 사건·조치·실제 대상·사람 확인·ACK와 원천 효과·unknown을 구분하세요.'; },
+    renderAction({ status, event, actionId, target, receipt, observation, message, confirmationExpiresAt, error } = {}) {
+      // 호출마다 새 DOM을 만들어 이전 대상·요청·결과가 남지 않게 합니다. 버튼·요청·확인 티켓은 다루지 않습니다.
+      const root = document.createElement('section');
+      const line = (text) => {
+        const p = document.createElement('p');
+        p.textContent = text;
+        root.append(p);
+      };
+      const has = (v) => (typeof v === 'string' && v !== '') || typeof v === 'number';
+      const value = (v) => has(v)
+        ? String(v).replace(/bearer\s+\S+|\bsk-[A-Za-z0-9_-]{8,}|\beyJ[A-Za-z0-9_.-]{10,}|\bac-on-[A-Za-z0-9_-]{20,}/gi, '[가림]')
+        : '확인 불가';
+      const recheck = '제공 화면의 「연동 시스템 결과만 재조회」로 결과를 확인하세요. 같은 조치를 다시 실행하지 마세요.';
+
+      // 받은 결과가 지금 보고 있는 사건·조치의 것인지 먼저 확인합니다.
+      const mismatch = Boolean(receipt && ((receipt.eventId && receipt.eventId !== event?.id)
+        || (receipt.actionId && receipt.actionId !== actionId)));
+      const confirmed = status === 'succeeded' && !mismatch && observation?.effectApplied === true
+        && has(observation.observedAt) && has(event?.id) && has(receipt?.receiptId) && !receipt.superseded;
+      const shown = mismatch || (status === 'succeeded' && !confirmed) ? 'unknown' : status;
+
+      if (shown === 'idle') {
+        line('아직 미실행(idle)');
+        if (message) line(value(message));
+        line('연동 시스템이 지원하는 조치가 없는 기록에는 「조치 준비」 버튼이 나오지 않으며, 정상입니다.');
+      } else if (shown === 'loading') {
+        line('조치 준비 또는 결과 조회 중(loading) · 결과가 아직 확인되지 않았습니다.');
+      } else if (shown === 'prepared') {
+        line('준비됨·미실행(prepared)');
+        line('확인 기한(confirmationExpiresAt): ' + value(confirmationExpiresAt));
+        line('대상과 조치를 확인한 사람이 제공 화면의 「대상과 조치를 확인했으며 집행합니다」 버튼을 직접 눌러야 서버에 전달됩니다.');
+      } else if (shown === 'executing') {
+        line('서버에 전달 중(executing) · 결과가 아직 확인되지 않았습니다.');
+        line('같은 조치를 다시 실행하지 마세요.');
+      } else if (shown === 'pending') {
+        line('서버 접수·처리 중(pending) · 접수 응답(ACK)은 효과 확인이 아니며 결과가 아직 확인되지 않았습니다.');
+        line(recheck);
+      } else if (shown === 'succeeded') {
+        line('효과 확인(succeeded)');
+        line('관측 시각(observedAt): ' + value(observation.observedAt));
+        line('effectApplied: true');
+      } else if (shown === 'denied' || shown === 'failed') {
+        line(shown === 'denied' ? '거절(denied) · 연동 시스템이 조치를 거절했습니다.' : '실패(failed) · 연동 시스템이 조치를 처리하지 못했습니다.');
+        line('내용: ' + value(error?.message || message));
+      } else if (shown === 'expired') {
+        line('확인 기한 지남(expired) · 조치를 다시 준비하고 대상을 확인하세요.');
+      } else if (shown === 'error') {
+        line('요청 처리 안 됨(error)');
+        line('코드: ' + value(error?.code));
+        line('내용: ' + value(error?.message));
+      } else {
+        line('결과 불명(unknown) · 효과 없음으로도 성공으로도 판단하지 마세요.');
+        if (mismatch) line('받은 결과가 현재 사건·조치와 일치하지 않아 표시하지 않습니다.');
+        if (error) line('코드: ' + value(error.code) + ' / 내용: ' + value(error.message));
+        line(recheck);
+      }
+
+      if (has(event?.id)) line('사건 ID: ' + value(event.id));
+      const evidenceIds = (Array.isArray(event?.evidence) ? event.evidence : []).map((item) => item?.id).filter(has);
+      if (evidenceIds.length) line('근거 ID: ' + evidenceIds.map(value).join(', '));
+      if (has(actionId)) line('조치(actionId): ' + value(actionId));
+      if (has(target?.id)) line('실제 대상(target.id): ' + value(target.id));
+      if (has(target?.generation)) line('대상 세대(target.generation): ' + value(target.generation));
+      if (!mismatch) {
+        if (has(receipt?.requestId)) line('요청 번호(requestId): ' + value(receipt.requestId));
+        if (has(receipt?.receiptId)) line('영수증(receiptId): ' + value(receipt.receiptId));
+        if (has(receipt?.version)) line('버전(version): ' + value(receipt.version));
+        if (receipt?.superseded) line('이전 조회는 최신 결과를 대신하지 않습니다(superseded).');
+        if (has(event?.id) && has(receipt?.requestId)) {
+          root.setAttribute('data-student-action-event', event.id);
+          root.setAttribute('data-student-action-request', receipt.requestId);
+        }
+      }
+      line('AI 제안은 실행이 아닙니다. 「조치 화면 취소」는 서버에 이미 보낸 요청을 철회하지 않습니다.');
+      return root;
+    },
   };
 }
